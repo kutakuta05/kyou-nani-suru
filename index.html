@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <!-- スマホ最適化: ズーム無効・全画面表示 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <!-- ホーム画面追加時にフルスクリーンアプリ化 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="今日何する？" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>今日何する？</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* ── ベース ── */
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, 'Hiragino Sans', 'Meiryo', sans-serif;
+      overscroll-behavior: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* ── 画面切り替え ── */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ── ナビ: アクティブ色 ── */
+    .nav-btn.active .nav-icon { color: #6366f1; }
+    .nav-btn.active .nav-label { color: #6366f1; font-weight: 700; }
+
+    /* ── ボタンのタップ感 ── */
+    .tap-btn:active { transform: scale(0.96); opacity: 0.85; }
+
+    /* ── カードのフェードイン ── */
+    .task-card { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── ノッチ・ホームバー対応 ── */
+    header { padding-top: max(env(safe-area-inset-top), 12px); }
+    nav    { padding-bottom: max(env(safe-area-inset-bottom), 8px); }
+
+    /* ── インプットのズーム防止（font-size: 16px 以上で防ぐ） ── */
+    input { font-size: 16px !important; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+  <!-- ヘッダー -->
+  <header class="bg-white shadow-sm px-5 pb-3 flex items-center justify-between sticky top-0 z-10">
+    <h1 class="text-xl font-bold text-indigo-600 tracking-tight">今日何する？</h1>
+    <span id="header-date" class="text-sm text-gray-400"></span>
+  </header>
+
+  <!-- メインコンテンツ（ボトムナビ + セーフエリア分を確保） -->
+  <main id="main-scroll" class="overflow-y-auto px-4 pt-5"
+        style="padding-bottom: calc(72px + max(env(safe-area-inset-bottom), 8px) + 16px);">
+
+    <!-- ① ホーム画面 -->
+    <div id="screen-home" class="screen active">
+      <p class="text-gray-400 text-sm font-medium mb-4">今日のピックアップ ✨</p>
+
+      <div id="pickup-cards" class="space-y-3"></div>
+
+      <div class="mt-6 text-center">
+        <button id="btn-shuffle"
+          class="tap-btn text-sm text-indigo-400 active:text-indigo-600 py-2 px-4 rounded-full">
+          🔀 別のタスクを見る
+        </button>
+      </div>
+
+      <div id="empty-home" class="hidden mt-20 text-center text-gray-300">
+        <p class="text-5xl mb-4">📋</p>
+        <p class="text-sm leading-relaxed">まだタスクがありません。<br />「リスト」からやりたいことを追加しよう！</p>
+      </div>
+    </div>
+
+    <!-- ② リスト画面 -->
+    <div id="screen-list" class="screen">
+      <p class="text-gray-400 text-sm font-medium mb-4">やりたいことリスト</p>
+
+      <!-- 追加フォーム -->
+      <div class="bg-white rounded-2xl shadow-sm p-4 mb-5">
+        <input id="input-title" type="text" placeholder="例：本を1章読む"
+          autocomplete="off" autocorrect="off" spellcheck="false"
+          class="w-full border border-gray-200 rounded-xl px-4 py-3 mb-2 focus:outline-none focus:border-indigo-400 text-gray-800" />
+        <input id="input-memo" type="text" placeholder="メモ（任意）"
+          autocomplete="off" autocorrect="off" spellcheck="false"
+          class="w-full border border-gray-200 rounded-xl px-4 py-3 mb-4 focus:outline-none focus:border-indigo-400 text-gray-800" />
+        <button id="btn-add"
+          class="tap-btn w-full bg-indigo-500 text-white rounded-xl py-3 text-base font-bold transition-colors active:bg-indigo-700">
+          ＋ 追加する
+        </button>
+      </div>
+
+      <div id="task-list" class="space-y-2"></div>
+
+      <div id="empty-list" class="hidden mt-16 text-center text-gray-300">
+        <p class="text-5xl mb-4">🌱</p>
+        <p class="text-sm leading-relaxed">まだ何も追加されていません。<br />上のフォームから追加してみよう！</p>
+      </div>
+    </div>
+
+    <!-- ③ 完了ログ画面 -->
+    <div id="screen-log" class="screen">
+      <div class="flex items-center justify-between mb-4">
+        <p class="text-gray-400 text-sm font-medium">完了ログ</p>
+        <span id="log-count" class="text-xs bg-indigo-100 text-indigo-600 px-3 py-1 rounded-full font-bold">今月 0件</span>
+      </div>
+
+      <div id="log-list" class="space-y-2"></div>
+
+      <div id="empty-log" class="hidden mt-20 text-center text-gray-300">
+        <p class="text-5xl mb-4">🏆</p>
+        <p class="text-sm leading-relaxed">まだ完了したタスクはありません。<br />やり切ったら記録が残るよ！</p>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ボトムナビ -->
+  <nav class="fixed bottom-0 left-0 w-full bg-white border-t border-gray-100 flex z-10">
+    <button class="nav-btn active tap-btn flex-1 pt-2 pb-1 flex flex-col items-center gap-0.5" data-screen="home">
+      <span class="nav-icon text-2xl text-gray-300">🏠</span>
+      <span class="nav-label text-xs text-gray-400">今日</span>
+    </button>
+    <button class="nav-btn tap-btn flex-1 pt-2 pb-1 flex flex-col items-center gap-0.5" data-screen="list">
+      <span class="nav-icon text-2xl text-gray-300">📋</span>
+      <span class="nav-label text-xs text-gray-400">リスト</span>
+    </button>
+    <button class="nav-btn tap-btn flex-1 pt-2 pb-1 flex flex-col items-center gap-0.5" data-screen="log">
+      <span class="nav-icon text-2xl text-gray-300">✅</span>
+      <span class="nav-label text-xs text-gray-400">完了ログ</span>
+    </button>
+  </nav>
+
+  <script>
+    // ─── データ管理 ───────────────────────────────────────
+    const loadTasks = () => JSON.parse(localStorage.getItem('tasks') || '[]');
+    const saveTasks = t => localStorage.setItem('tasks', JSON.stringify(t));
+    const loadLogs  = () => JSON.parse(localStorage.getItem('logs')  || '[]');
+    const saveLogs  = l => localStorage.setItem('logs',  JSON.stringify(l));
+    const genId     = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+    const today     = () => new Date().toISOString().slice(0, 10);
+
+    // ─── 日付表示 ──────────────────────────────────────────
+    const d = new Date();
+    document.getElementById('header-date').textContent =
+      `${d.getMonth()+1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）`;
+
+    // ─── ナビゲーション ────────────────────────────────────
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('screen-' + btn.dataset.screen).classList.add('active');
+        document.getElementById('main-scroll').scrollTop = 0;
+        if (btn.dataset.screen === 'home') renderHome();
+        if (btn.dataset.screen === 'list') renderList();
+        if (btn.dataset.screen === 'log')  renderLog();
+      });
+    });
+
+    // ─── ① ホーム画面 ──────────────────────────────────────
+    let shuffleUsed = false;
+
+    function pickupTasks() {
+      const todayStr = today();
+      return loadTasks()
+        .filter(t => t.lastSkippedAt !== todayStr)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 3);
+    }
+
+    function renderHome() {
+      const cards = document.getElementById('pickup-cards');
+      const empty = document.getElementById('empty-home');
+      cards.innerHTML = '';
+
+      if (loadTasks().length === 0) {
+        empty.classList.remove('hidden'); return;
+      }
+      empty.classList.add('hidden');
+
+      const picked = pickupTasks();
+      if (picked.length === 0) {
+        cards.innerHTML = '<p class="text-center text-gray-400 text-sm py-10">今日はすべてパス済みです。<br/>また明日！ 🌙</p>';
+        return;
+      }
+
+      picked.forEach(task => {
+        const card = document.createElement('div');
+        card.className = 'task-card bg-white rounded-2xl shadow-sm p-5';
+        card.innerHTML = `
+          <p class="font-bold text-gray-800 text-base mb-1 leading-snug">${escHtml(task.title)}</p>
+          ${task.memo ? `<p class="text-sm text-gray-400 mb-4">${escHtml(task.memo)}</p>` : '<div class="mb-4"></div>'}
+          <div class="flex gap-3">
+            <button ontouchstart="" onclick="completeTask('${task.id}')"
+              class="tap-btn flex-1 bg-indigo-500 text-white rounded-2xl py-3 text-sm font-bold active:bg-indigo-700 transition-colors">
+              完了 ✅
+            </button>
+            <button ontouchstart="" onclick="skipTask('${task.id}')"
+              class="tap-btn flex-1 bg-gray-100 text-gray-500 rounded-2xl py-3 text-sm active:bg-gray-200 transition-colors">
+              今日はパス
+            </button>
+          </div>
+        `;
+        cards.appendChild(card);
+      });
+    }
+
+    function completeTask(id) {
+      let tasks = loadTasks();
+      const task = tasks.find(t => t.id === id);
+      if (!task) return;
+      const logs = loadLogs();
+      logs.unshift({ id: genId(), title: task.title, completedAt: today() });
+      saveLogs(logs);
+      saveTasks(tasks.filter(t => t.id !== id));
+      renderHome();
+    }
+
+    function skipTask(id) {
+      const tasks = loadTasks();
+      const task = tasks.find(t => t.id === id);
+      if (!task) return;
+      task.lastSkippedAt = today();
+      saveTasks(tasks);
+      renderHome();
+    }
+
+    document.getElementById('btn-shuffle').addEventListener('click', () => {
+      if (shuffleUsed) {
+        alert('再シャッフルは1日1回までです。');
+        return;
+      }
+      shuffleUsed = true;
+      renderHome();
+    });
+
+    // ─── ② リスト画面 ──────────────────────────────────────
+    function renderList() {
+      const tasks = loadTasks();
+      const list  = document.getElementById('task-list');
+      const empty = document.getElementById('empty-list');
+      list.innerHTML = '';
+
+      if (tasks.length === 0) {
+        empty.classList.remove('hidden'); return;
+      }
+      empty.classList.add('hidden');
+
+      tasks.forEach(task => {
+        const item = document.createElement('div');
+        item.className = 'bg-white rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3';
+        item.innerHTML = `
+          <div class="flex-1 min-w-0">
+            <p class="font-medium text-gray-800 text-base leading-snug">${escHtml(task.title)}</p>
+            ${task.memo ? `<p class="text-sm text-gray-400 mt-0.5">${escHtml(task.memo)}</p>` : ''}
+          </div>
+          <button ontouchstart="" onclick="deleteTask('${task.id}')"
+            class="tap-btn w-10 h-10 flex items-center justify-center rounded-full text-gray-300 active:bg-red-50 active:text-red-400 text-xl shrink-0 transition-colors">
+            ✕
+          </button>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    document.getElementById('btn-add').addEventListener('click', () => {
+      const titleEl = document.getElementById('input-title');
+      const memoEl  = document.getElementById('input-memo');
+      const title   = titleEl.value.trim();
+      if (!title) { titleEl.focus(); return; }
+
+      const tasks = loadTasks();
+      if (tasks.length >= 50) { alert('タスクは最大50件までです。'); return; }
+
+      tasks.push({ id: genId(), title, memo: memoEl.value.trim(), createdAt: today(), lastSkippedAt: null });
+      saveTasks(tasks);
+      titleEl.value = '';
+      memoEl.value  = '';
+      renderList();
+      // キーボードを閉じる
+      titleEl.blur();
+    });
+
+    document.getElementById('input-title').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btn-add').click();
+      }
+    });
+
+    function deleteTask(id) {
+      if (!confirm('このタスクを削除しますか？')) return;
+      saveTasks(loadTasks().filter(t => t.id !== id));
+      renderList();
+    }
+
+    // ─── ③ 完了ログ画面 ────────────────────────────────────
+    function renderLog() {
+      const logs  = loadLogs();
+      const list  = document.getElementById('log-list');
+      const empty = document.getElementById('empty-log');
+      const count = document.getElementById('log-count');
+      list.innerHTML = '';
+
+      const monthCount = logs.filter(l => l.completedAt.startsWith(today().slice(0,7))).length;
+      count.textContent = `今月 ${monthCount}件`;
+
+      if (logs.length === 0) {
+        empty.classList.remove('hidden'); return;
+      }
+      empty.classList.add('hidden');
+
+      logs.forEach(log => {
+        const item = document.createElement('div');
+        item.className = 'bg-white rounded-2xl shadow-sm px-4 py-4 flex items-center gap-3';
+        item.innerHTML = `
+          <span class="text-2xl">✅</span>
+          <div class="flex-1 min-w-0">
+            <p class="text-base font-medium text-gray-800 leading-snug">${escHtml(log.title)}</p>
+            <p class="text-sm text-gray-400 mt-0.5">${log.completedAt}</p>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    // ─── ユーティリティ ────────────────────────────────────
+    function escHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ─── 初期表示 ──────────────────────────────────────────
+    renderHome();
+  </script>
+</body>
+</html>
